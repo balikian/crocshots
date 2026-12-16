@@ -1,0 +1,635 @@
+/* ---- Frame ---------------------------------------------------------------- */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #111111;
+  color: var(--white);
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  background: var(--graphite);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.photoFill {
+  position: absolute;
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  max-width: none;
+  object-fit: cover;
+  filter: blur(40px) brightness(0.6) saturate(1.1);
+  transform: scale(1.05);
+}
+
+.photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 220ms ease, transform 200ms ease;
+  -webkit-user-drag: none;
+}
+
+.photoLoaded {
+  opacity: 1;
+}
+
+.scrimTop,
+.scrimBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.scrimTop {
+  top: 0;
+  height: 180px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+}
+
+.scrimBottom {
+  bottom: 0;
+  height: 360px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0));
+}
+
+/* ---- Bottom bar: caption | vote | actions ------------------------------------ */
+
+.bottom {
+  position: absolute;
+  left: max(40px, var(--safe-left));
+  right: max(40px, var(--safe-right));
+  bottom: calc(40px + var(--safe-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 32px;
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  min-width: 0;
+}
+
+.captionText {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.byline {
+  margin: 0;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.8);
+  overflow-wrap: anywhere;
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---- Voting --------------------------------------------------------------- */
+
+.voting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.voteRow {
+  display: flex;
+  gap: 40px;
+}
+
+.voteItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.voteButton {
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  color: var(--white);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.voteButton:hover {
+  background: var(--white);
+}
+
+.voteButton:active {
+  transform: scale(0.93);
+}
+
+.voteIcon {
+  width: 68px;
+  height: 68px;
+  pointer-events: none;
+}
+
+.voteLabelInside {
+  display: none;
+}
+
+.voteLabel {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.key {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.swipeTip {
+  display: none;
+}
+
+/* ---- Result --------------------------------------------------------------- */
+
+.result {
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pctRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.pct {
+  font-family: var(--font-display);
+  font-size: 64px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.pctLabel {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  background: var(--white);
+  border-radius: 999px;
+  transform-origin: left center;
+  animation: fill 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: width 300ms ease;
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.verdict,
+.noVotes {
+  margin: 0;
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.noVotes {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.nextButton {
+  height: 56px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.nextButton:active {
+  transform: scale(0.98);
+}
+
+.nextButton:disabled {
+  opacity: 0.6;
+}
+
+/* ---- Skip / Share / Report ---------------------------------------------------- */
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-bottom: 30px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.action:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.action:active {
+  transform: scale(0.96);
+}
+
+.action:disabled {
+  opacity: 0.6;
+}
+
+/* Desktop: Report is an icon-only round button. */
+.reportTrigger {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.reportTrigger span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.reportWrap {
+  position: relative;
+}
+
+.reportMenu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 260px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(16, 16, 16, 0.82);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.reportTitle {
+  margin: 0;
+  padding: 8px 12px 6px;
+  font-size: 13px;
+  color: var(--smoke);
+}
+
+.reportItem {
+  text-align: left;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.reportItem:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---- Toast and swipe feedback -------------------------------------------------- */
+
+.toastWrap {
+  position: absolute;
+  top: calc(104px + var(--safe-top));
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.toast {
+  max-width: min(90vw, 480px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(16, 16, 16, 0.82);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  animation: toastIn 180ms ease both;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.swipeBadge {
+  position: absolute;
+  top: 40%;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  pointer-events: none;
+}
+
+.swipeRight {
+  right: 24px;
+}
+
+.swipeLeft {
+  left: 24px;
+}
+
+/* ---- Judged everything ---------------------------------------------------------- */
+
+.done {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 140px 24px calc(48px + var(--safe-bottom));
+  text-align: center;
+  background: var(--ink);
+}
+
+.doneIcon {
+  width: 160px;
+  height: 160px;
+  margin-bottom: 8px;
+}
+
+.doneTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 40px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.doneText {
+  margin: 0;
+  font-size: 17px;
+  color: var(--smoke);
+}
+
+.doneLinks {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* ---- Phone ---------------------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .toastWrap {
+    top: calc(140px + var(--safe-top));
+  }
+
+  .scrimTop {
+    height: 190px;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+  }
+
+  .scrimBottom {
+    height: 440px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
+  }
+
+  .bottom {
+    left: max(20px, var(--safe-left));
+    right: max(20px, var(--safe-right));
+    bottom: calc(26px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .caption {
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+
+  .captionText {
+    font-size: 20px;
+  }
+
+  .byline {
+    font-size: 14px;
+  }
+
+  .center {
+    display: block;
+  }
+
+  .voting .eyebrow {
+    display: none;
+  }
+
+  .voting {
+    display: block;
+  }
+
+  .voteRow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .voteItem {
+    display: block;
+  }
+
+  .voteButton {
+    width: 100%;
+    height: 68px;
+    border-radius: 20px;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .voteButton:hover {
+    background: var(--glass-fill);
+  }
+
+  .voteButton:active {
+    background: var(--white);
+    color: var(--ink);
+    transform: scale(0.97);
+  }
+
+  .voteIcon {
+    width: 52px;
+    height: 52px;
+  }
+
+  .voteLabelInside {
+    display: inline;
+  }
+
+  .voteLabel {
+    display: none;
+  }
+
+  .result {
+    width: auto;
+  }
+
+  .actions {
+    justify-content: center;
+    gap: 4px;
+    padding: 0;
+  }
+
+  .action,
+  .action:hover {
+    background: none;
+    border: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding: 0 14px;
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .action svg {
+    display: none;
+  }
+
+  .reportTrigger {
+    width: auto;
+    padding: 0 14px;
+  }
+
+  .reportTrigger span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
+  }
+
+  .reportMenu {
+    position: fixed;
+    left: max(12px, var(--safe-left));
+    right: max(12px, var(--safe-right));
+    bottom: calc(12px + var(--safe-bottom));
+    width: auto;
+  }
+
+  .reportItem {
+    padding: 14px 12px;
+  }
+
+  .swipeTip {
+    display: block;
+    margin: -6px 0 0;
+    text-align: center;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .doneTitle {
+    font-size: 30px;
+  }
+
+  .doneIcon {
+    width: 128px;
+    height: 128px;
+  }
+}
+
+/* Swiping needs touch; hide the tip for mouse users on small windows. */
+@media (hover: hover) and (pointer: fine) {
+  .swipeTip {
+    display: none !important;
+  }
+}

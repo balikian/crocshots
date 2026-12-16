@@ -1,0 +1,137 @@
+.header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'logo links upload';
+  align-items: center;
+  gap: 4px;
+  padding: calc(28px + var(--safe-top)) max(40px, var(--safe-right)) 28px max(40px, var(--safe-left));
+  z-index: 20;
+}
+
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.solid {
+  position: relative;
+  background: var(--ink);
+}
+
+.logo {
+  grid-area: logo;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--white);
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.links {
+  grid-area: links;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.link {
+  padding: 10px 16px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.82);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+
+.link:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.current,
+.current:hover {
+  color: var(--white);
+  background: var(--glass-fill);
+  border-color: var(--glass-border);
+}
+
+.upload {
+  grid-area: upload;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  transition: transform 120ms ease;
+}
+
+.upload:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 720px) {
+  .header {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'logo upload'
+      'links links';
+    row-gap: 14px;
+    padding: calc(18px + var(--safe-top)) max(20px, var(--safe-right)) 14px max(20px, var(--safe-left));
+  }
+
+  .logo svg {
+    width: 34px;
+    height: auto;
+  }
+
+  .wordmark {
+    font-size: 22px;
+  }
+
+  .links {
+    justify-self: start;
+    font-size: 14px;
+  }
+
+  .link {
+    padding: 8px 14px;
+  }
+
+  .upload {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    justify-content: center;
+  }
+
+  .upload svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .uploadLabel {
+    display: none;
+  }
+}
