@@ -8,16 +8,19 @@ Next.js 16 (App Router, Cache Components) on Vercel, with Supabase for Postgres,
 
 ### 1. Supabase project
 
-1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
-2. Open **SQL Editor**, paste in [supabase/migrations/20261215000000_init.sql](supabase/migrations/20261215000000_init.sql) and run it. It creates the tables, functions, row-level security and the public `photos` storage bucket.
+Crocshots shares a Supabase project (in Scott's paid organization) with another app, the public demo of Wolfpack. So everything Crocshots owns is named after it: its tables and functions are in a `crocshots` schema, and its storage bucket is called `crocshots`. Wolfpack keeps `public` and a bucket called `photos`. See [ROADMAP.md](ROADMAP.md).
+
+1. Open the shared project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Open **SQL Editor**, paste in [supabase/migrations/20261215000000_init.sql](supabase/migrations/20261215000000_init.sql) and run it. It creates the `crocshots` schema with its tables, functions and row-level security, and the public `crocshots` storage bucket. It stops with an error if any of them already exist.
    (Or, with the Supabase CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.)
-3. **Authentication → Users → Add user**: add the admin email with **Auto confirm** ticked. No password is needed; sign-in uses an email link.
-4. **Authentication → Sign In / Providers**: turn off **Allow new users to sign up**. The admin account from step 3 is the only one needed.
-5. **Authentication → URL Configuration**: set **Site URL** to `https://crocshots.com`, and add these **Redirect URLs**:
-   - `http://localhost:3000/auth/callback`
+3. **Project Settings → Data API → Exposed schemas**: add `crocshots`, keeping the ones already there. Without it every database call from the server fails, even though the migration ran.
+4. **Authentication → Users → Add user**: add the admin email with **Auto confirm** ticked. No password is needed; sign-in uses an email link.
+5. **Authentication → Sign In / Providers**: make sure **Allow new users to sign up** is off. The admin account from step 4 is the only one needed. This setting covers the whole project, and Wolfpack's demo needs it off too.
+6. **Authentication → URL Configuration**: set **Site URL** to `https://crocshots.com`, and add these **Redirect URLs** (keep any the other app already has):
+   - `http://localhost:3002/auth/callback`
    - `https://crocshots.com/auth/callback`
    - `https://*.vercel.app/auth/callback` (preview deployments)
-6. **Project Settings → API Keys**: copy the publishable key and the secret key.
+7. **Project Settings → API Keys**: copy the publishable key and the secret key.
 
 Supabase's built-in email sender is rate-limited and only delivers to members of your Supabase organization. That's fine for one admin; set up custom SMTP under **Authentication → Emails** if you need more.
 
@@ -26,7 +29,7 @@ Supabase's built-in email sender is rate-limited and only delivers to members of
 ```sh
 cp .env.example .env.local   # then fill it in
 npm install
-npm run dev                  # http://localhost:3000
+npm run dev                  # http://localhost:3002 (each local project has its own port: SwingArm 3000, Wolfpack 3001)
 ```
 
 ### 3. Vercel
@@ -38,7 +41,7 @@ npm run dev                  # http://localhost:3000
 
 The site runs on Vercel's free Hobby plan, which is for non-commercial use only. Adding ads or affiliate links would likely need Vercel Pro.
 
-**Keeping a free Supabase project awake:** free projects pause after a week of low database activity. `vercel.json` schedules `/api/cron/keepalive` once a day (Vercel Cron, production deployments only), which makes one small read. Check it under **Settings → Cron Jobs**. It refuses requests without `Authorization: Bearer $CRON_SECRET`, which Vercel sends automatically.
+**Keeping a free Supabase project awake:** not needed in the shared project, which is on a paid plan and never pauses; the job is harmless there. Free projects pause after a week of low database activity. `vercel.json` schedules `/api/cron/keepalive` once a day (Vercel Cron, production deployments only), which makes one small read. Check it under **Settings → Cron Jobs**. It refuses requests without `Authorization: Bearer $CRON_SECRET`, which Vercel sends automatically.
 
 ## Scripts
 
@@ -49,15 +52,15 @@ The site runs on Vercel's free Hobby plan, which is for non-commercial use only.
 | `npm test` | Unit tests; also the database tests when `.env.local` has Supabase keys |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 
-`SMOKE_BASE_URL=http://localhost:3000 npm test` also uploads a photo with GPS data through the real `/api/upload` and checks that the stored file has no EXIF data. The test deletes the photo afterwards.
+`SMOKE_BASE_URL=http://localhost:3002 npm test` also uploads a photo with GPS data through the real `/api/upload` and checks that the stored file has no EXIF data. The test deletes the photo afterwards.
 
 The database tests create their own rows and delete them afterwards, so they are safe to run against production. They need the project to have the migration applied.
 
 ## How it fits together
 
 - **`src/proxy.ts`** runs before each request. It issues the anonymous voter cookie (`cs_voter`, httpOnly, one year), refreshes the admin's Supabase session on admin routes, and returns a real 404 for hidden or missing `/p/[id]` shots.
-- **Server only:** every database and storage call uses the service role key from server code (`src/lib/supabase/service.ts`). The browser gets no Supabase key. Tables have RLS on with no policies, and `anon`/`authenticated` have no grants.
+- **Server only:** every database and storage call uses the service role key from server code (`src/lib/supabase/service.ts`). The browser gets no Supabase key. Tables have RLS on with no policies, and `anon`/`authenticated` can't even use the `crocshots` schema.
 - **Rules in Postgres:** `cast_vote`, `report_photo`, `next_photo`, `approve_photo` and `rate_hit` each run as one transaction. One vote per voter per photo (primary key), no voting on your own or hidden shots, Wilson score recomputed on every vote, auto-hide at 3 reports.
-- **Uploads:** the browser scales the photo to 1600 px and re-encodes it as JPEG under 4 MB (`src/lib/prepare-image.ts`). The server re-encodes it again with sharp, which drops all EXIF/GPS metadata (`src/lib/image.ts`), before storing `photos/{id}.jpg`.
+- **Uploads:** the browser scales the photo to 1600 px and re-encodes it as JPEG under 4 MB (`src/lib/prepare-image.ts`). The server re-encodes it again with sharp, which drops all EXIF/GPS metadata (`src/lib/image.ts`), before storing `crocshots/{id}.jpg`.
 - **Rate limits** are counted in Postgres (`rate_limits` table), so they hold across serverless instances.
 - **Analytics:** Vercel Web Analytics (`@vercel/analytics`, in the root layout). It loads from the site's own domain and sets no cookies.

@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
       {
         protocol: 'https',
         hostname: supabaseUrl.hostname,
-        pathname: '/storage/v1/object/public/photos/**',
+        pathname: '/storage/v1/object/public/crocshots/**',
       },
     ],
   },

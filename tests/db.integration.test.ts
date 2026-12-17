@@ -2,10 +2,10 @@
 // NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set (vitest loads
 // .env.local). Creates its own rows and deletes them afterwards.
 //
-// Set SMOKE_BASE_URL (for example http://localhost:3000 or the Vercel URL) to
+// Set SMOKE_BASE_URL (for example http://localhost:3002 or the Vercel URL) to
 // also run the end-to-end upload test through the real /api/upload route.
 
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import exifr from 'exifr';
 import { nanoid } from 'nanoid';
 import sharp from 'sharp';
@@ -20,11 +20,15 @@ const smokeBase = process.env.SMOKE_BASE_URL;
 const configured = !!url && !!serviceKey;
 
 const client = (key: string) =>
-  createClient(url!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  createClient(url!, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    // The project is shared with another app, so name the schema and bucket.
+    db: { schema: 'crocshots' },
+  });
 
 describe.skipIf(!url || !serviceKey)('database rules', () => {
   // Skipped suites still run their body while collecting, so only connect when configured.
-  const db = configured ? client(serviceKey!) : (null as unknown as SupabaseClient);
+  const db = configured ? client(serviceKey!) : (null as unknown as ReturnType<typeof client>);
   const created: string[] = [];
   const runId = nanoid(8);
   const voter = (name: string) => `test-${runId}-${name}`;
@@ -149,7 +153,7 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
     const bucket = `test-${runId}-rl`;
     const instanceA = client(serviceKey!);
     const instanceB = client(serviceKey!);
-    const hit = (c: SupabaseClient) => c.rpc('rate_hit', { p_bucket: bucket, p_limit: 5, p_window_seconds: 3600 });
+    const hit = (c: ReturnType<typeof client>) => c.rpc('rate_hit', { p_bucket: bucket, p_limit: 5, p_window_seconds: 3600 });
 
     const results: boolean[] = [];
     for (const c of [instanceA, instanceB, instanceA, instanceB, instanceA, instanceB]) {
@@ -175,13 +179,13 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
 
 describe.skipIf(!url || !serviceKey || !smokeBase)('upload end to end', () => {
   // Skipped suites still run their body while collecting, so only connect when configured.
-  const db = configured ? client(serviceKey!) : (null as unknown as SupabaseClient);
+  const db = configured ? client(serviceKey!) : (null as unknown as ReturnType<typeof client>);
   let uploadedId: string | undefined;
 
   afterAll(async () => {
     if (!uploadedId) return;
     await db.from('photos').delete().eq('id', uploadedId);
-    await db.storage.from('photos').remove([`${uploadedId}.jpg`]);
+    await db.storage.from('crocshots').remove([`${uploadedId}.jpg`]);
   });
 
   it('stores an uploaded photo with no EXIF or GPS data', async () => {
@@ -200,7 +204,7 @@ describe.skipIf(!url || !serviceKey || !smokeBase)('upload end to end', () => {
     expect(res.status, JSON.stringify(body)).toBe(201);
     uploadedId = body.id;
 
-    const stored = await db.storage.from('photos').download(`${uploadedId}.jpg`);
+    const stored = await db.storage.from('crocshots').download(`${uploadedId}.jpg`);
     expect(stored.error).toBeNull();
     const bytes = Buffer.from(await stored.data!.arrayBuffer());
     expect(await exifr.gps(bytes)).toBeUndefined();

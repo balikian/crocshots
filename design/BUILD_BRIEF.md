@@ -100,9 +100,9 @@ Vercel functions reject request bodies over about 4.5 MB, and phone photos are o
 - Use random, URL-safe IDs of 12 characters.
 
 **Storage**
-- Use a Supabase Storage bucket, `photos`, with public read access.
+- Use a Supabase Storage bucket, `crocshots`, with public read access. (It was `photos`; renamed Dec 16 because the Supabase project is shared with another app. See ROADMAP.md.)
 - Upload only from server code, using the service role key.
-- File paths look like `photos/{id}.jpg`.
+- File paths look like `crocshots/{id}.jpg`.
 
 ## Reports and moderation
 
@@ -125,6 +125,8 @@ Vercel functions reject request bodies over about 4.5 MB, and phone photos are o
   - **Delete:** removes the database rows and the stored file.
 
 ## Data model (Postgres)
+
+The tables live in a `crocshots` schema, not `public`, because the Supabase project is shared with another app (decided Dec 16, see ROADMAP.md).
 
 ```sql
 create table photos (

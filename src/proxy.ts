@@ -69,7 +69,13 @@ async function isVisiblePhoto(url: string, id: string) {
       {
         // New-style secret keys (sb_secret_…) go in apikey only; legacy JWT
         // service keys also need the Authorization header.
-        headers: key.startsWith('eyJ') ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key },
+        // Accept-Profile picks the schema (DB_SCHEMA in src/lib/supabase/service.ts).
+        // Without it the query reads `public.photos`, which is the other app's table.
+        headers: {
+          'Accept-Profile': 'crocshots',
+          apikey: key,
+          ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}),
+        },
         cache: 'no-store',
       },
     );
