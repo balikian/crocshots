@@ -155,3 +155,36 @@
   font-size: 13px;
   color: var(--smoke);
 }
+
+/* Shown briefly after a post, while the new shot's page opens. */
+.posted {
+  margin-top: 32px;
+  padding: 40px 24px;
+  border-radius: 20px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.postedTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.postedText {
+  margin: 6px 0 0;
+  color: var(--smoke);
+}
+
+.postedLinks {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}

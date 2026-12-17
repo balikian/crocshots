@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AUTHOR_MAX, CAPTION_MAX } from '@/lib/config';
@@ -23,6 +24,8 @@ export function UploadForm() {
   const [consent, setConsent] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The id of the shot just posted, while its page opens. */
+  const [postedId, setPostedId] = useState<string | null>(null);
 
   // The name field is uncontrolled: it is filled from localStorage once it
   // mounts, which avoids a server/client mismatch and an extra render.
@@ -37,21 +40,10 @@ export function UploadForm() {
   }, [photo]);
 
   // Next.js keeps this page mounted but hidden after navigating away (React
-  // Activity), so without this the next visit would show the shot just posted.
-  // Resetting as the page is hidden, rather than on submit, keeps the form from
-  // flashing empty while the new shot's page loads. The name field is kept.
-  const posted = useRef(false);
-  useLayoutEffect(() => {
-    return () => {
-      if (!posted.current) return;
-      posted.current = false;
-      setPhoto(null);
-      setCaption('');
-      setConsent(false);
-      setError(null);
-      setPosting(false);
-    };
-  }, []);
+  // Activity), so the form is cleared as soon as a post succeeds (see submit),
+  // whatever the visitor taps next. The "Posted" panel shown meanwhile goes
+  // away when the page is hidden, so the next visit starts with an empty form.
+  useLayoutEffect(() => () => setPostedId(null), []);
 
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -92,12 +84,36 @@ export function UploadForm() {
         setPosting(false);
         return;
       }
-      posted.current = true;
+      // Clear the form now, not when the page is hidden: tapping another link
+      // before the shot's page opens cancels that navigation, and the page
+      // would never be hidden. The name field is kept.
+      setPhoto(null);
+      setCaption('');
+      setConsent(false);
+      setPosting(false);
+      setPostedId(data.id);
       router.push(`/p/${data.id}`);
     } catch {
       setError('Upload failed. Check your connection and try again.');
       setPosting(false);
     }
+  }
+
+  if (postedId) {
+    return (
+      <div className={styles.posted} role="status">
+        <p className={styles.postedTitle}>Posted!</p>
+        <p className={styles.postedText}>Opening your shot…</p>
+        <div className={styles.postedLinks}>
+          <Link href={`/p/${postedId}`} className="button-primary">
+            See your shot
+          </Link>
+          <button type="button" className="button-glass glass" onClick={() => setPostedId(null)}>
+            Upload another
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
