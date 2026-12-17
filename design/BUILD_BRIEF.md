@@ -51,7 +51,9 @@ The navigation is the same on every page: logo, then Vote, Hall of Fame, Fresh, 
    - A verdict line and the total number of votes.
    - A **Next shot** button.
 5. **Skip** moves on without voting.
-6. **Share** copies the `/p/[id]` link, or opens the phone's share sheet where there is one.
+6. **Share** opens a small menu (added Dec 17):
+   - **Share to Instagram:** a branded 1080×1920 Story image of the shot (`/p/[id]/story.jpg`) with the logo, "Croc or Not?" and a call to vote and post your own at crocshots.com. Phones open the share sheet with the image; computers download it.
+   - **Share link / Copy link:** the `/p/[id]` link, through the phone's share sheet where there is one.
 7. When the voter has judged everything, keep showing random shots they've already seen: their own as "Your shot" with the votes so far, and the rest with their result. A one-time note says "You've judged every shot." (Changed Dec 17: it used to end on a "You've judged every shot" panel, which left the home page empty while the site had only a few photos.) Only when the site has no visible photos at all, show a "No shots yet" panel with a link to Upload.
 
 ### Rules (enforce them in the database or on the server, not only in the UI)
@@ -102,7 +104,7 @@ Vercel functions reject request bodies over about 4.5 MB, and phone photos are o
 **Storage**
 - Use a Supabase Storage bucket, `crocshots`, with public read access. (It was `photos`; renamed Dec 16 because the Supabase project is shared with another app. See ROADMAP.md.)
 - Upload only from server code, using the service role key.
-- File paths look like `crocshots/{id}.jpg`.
+- The server stores each photo as WebP (changed Dec 17 from JPEG; about a quarter smaller at the same quality). File paths look like `crocshots/{id}.webp`.
 
 ## Reports and moderation
 
@@ -188,7 +190,7 @@ The prototype counted requests in memory. That doesn't work on Vercel, because e
 - `/p/[id]` sets Open Graph and Twitter tags:
   - Title: the caption in quotes followed by "| Crocshots", or "Croc or Not? | Crocshots" when there's no caption.
   - Description: "Shot by {author}. Is it Croc or Not? Cast your vote."
-  - Image: the photo.
+  - Image: a branded 1200×630 card of the photo (`/p/[id]/card.jpg`) with the logo and "Vote at crocshots.com". (Changed Dec 17 from the bare photo, which is now WebP and not shown by every link preview.)
 - Site URL: https://crocshots.com.
 - Set security headers: a CSP that allows only the site itself and the Supabase storage domain for images, `X-Content-Type-Options`, and `Referrer-Policy`.
 

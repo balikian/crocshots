@@ -6,12 +6,14 @@ export class ImageRejected extends Error {}
 const ACCEPTED_FORMATS = new Set(['jpeg', 'png', 'webp', 'heif']);
 
 /**
- * Decode an uploaded image and re-encode it as a clean JPEG.
+ * Decode an uploaded image and re-encode it as a clean WebP.
  *
  * - Applies the EXIF orientation first (.rotate()), so the stored pixels are
  *   upright without needing the tag.
  * - Sharp writes no metadata unless asked (no withMetadata/keepExif), so EXIF,
  *   GPS, XMP, IPTC and ICC data are all dropped.
+ * - WebP is about a quarter smaller than JPEG at the same visual quality, and
+ *   every current browser shows it.
  * - Enforces 100–4096 px per side and a 4 MB final size.
  */
 export async function sanitizeImage(input: Buffer) {
@@ -27,19 +29,29 @@ export async function sanitizeImage(input: Buffer) {
   // bounds apply; the encoded result is checked again below.
   if (!inBounds(meta.width) || !inBounds(meta.height)) throw sizeError();
 
-  let quality = 86;
+  // Lower the quality first. If that isn't enough (very grainy photos, which
+  // WebP handles worse than JPEG), also shrink the image a step at a time.
+  let quality = 80;
+  let scale = 1;
   for (;;) {
-    const { data, info } = await sharp(input, { limitInputPixels: 50_000_000 })
-      .rotate()
+    let pipeline = sharp(input, { limitInputPixels: 50_000_000 }).rotate();
+    if (scale < 1) {
+      // Fitting inside a square keeps the shape, however the photo is turned.
+      const side = Math.round(Math.max(meta.width!, meta.height!) * scale);
+      pipeline = pipeline.resize(side, side, { fit: 'inside' });
+    }
+    const { data, info } = await pipeline
       .flatten({ background: '#ffffff' })
-      .jpeg({ quality, mozjpeg: true })
+      .webp({ quality, effort: 4 })
       .toBuffer({ resolveWithObject: true });
 
     const { width, height } = info;
-    if (!inBounds(width) || !inBounds(height)) throw sizeError();
+    if (!inBounds(width) || !inBounds(height)) {
+      throw scale < 1 ? new ImageRejected('That photo is too large. Try a smaller one.') : sizeError();
+    }
     if (data.length < UPLOAD_MAX_BYTES) return { data, width, height };
-    if (quality <= 50) throw new ImageRejected('That photo is too large. Try a smaller one.');
-    quality -= 8;
+    if (quality > 56) quality -= 8;
+    else scale *= 0.8;
   }
 }
 

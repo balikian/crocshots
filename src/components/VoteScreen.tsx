@@ -41,6 +41,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
   const [phase, setPhase] = useState<Phase>(() => initialPhase(initialPhoto, initialViewer));
   const [result, setResult] = useState<Result | null>(() => initialResult(initialPhoto, initialViewer));
   const [reportOpen, setReportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragX, setDragX] = useState(0);
@@ -90,6 +91,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
     if (!photo) return;
     setLoading(true);
     setReportOpen(false);
+    setShareOpen(false);
     try {
       const cached = prefetched.current?.forId === photo.id ? prefetched.current.promise : null;
       prefetched.current = null;
@@ -160,26 +162,6 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
     void advance();
   }, [advance, phase, photo]);
 
-  const share = useCallback(async () => {
-    if (!photo) return;
-    const url = `${window.location.origin}/p/${photo.id}`;
-    const coarse = window.matchMedia('(pointer: coarse)').matches;
-    if (coarse && navigator.share) {
-      try {
-        await navigator.share({ title: photo.caption || 'Croc or Not?', url });
-      } catch {
-        // dismissed
-      }
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Link copied');
-    } catch {
-      showToast(url);
-    }
-  }, [photo, showToast]);
-
   const report = useCallback(
     async (reason: ReportReason) => {
       if (!photo) return;
@@ -211,7 +193,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || reportOpen || loading) return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || reportOpen || shareOpen || loading) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       const onControl = !!target?.closest('button, a');
@@ -232,7 +214,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance, loading, mode, phase, reportOpen, skip, vote]);
+  }, [advance, loading, mode, phase, reportOpen, shareOpen, skip, vote]);
 
   // ---- Swipe (touch only) --------------------------------------------------
 
@@ -362,12 +344,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
               <span>Skip</span>
             </button>
           )}
-          <button type="button" className={styles.action} onClick={share}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-            </svg>
-            <span>Share</span>
-          </button>
+          <ShareMenu photo={photo} open={shareOpen} onOpenChange={setShareOpen} onToast={showToast} />
           {phase !== 'own' && (
             <ReportButton open={reportOpen} onOpenChange={setReportOpen} onReport={report} />
           )}
@@ -403,22 +380,15 @@ function PhotoView({ photo, dragX }: { photo: Photo; dragX: number }) {
   );
 }
 
-function ReportButton({
-  open,
-  onOpenChange,
-  onReport,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onReport: (reason: ReportReason) => void;
-}) {
+/** Refs for a popover menu: focuses its first item, closes on Escape or an outside click. */
+function useMenu(open: boolean, onOpenChange: (open: boolean) => void) {
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    menu.current?.querySelector('button')?.focus();
+    menu.current?.querySelector<HTMLElement>('button, a')?.focus();
     function onDown(e: PointerEvent) {
       if (!wrap.current?.contains(e.target as Node)) onOpenChange(false);
     }
@@ -437,8 +407,155 @@ function ReportButton({
     };
   }, [open, onOpenChange]);
 
+  return { wrap, trigger, menu };
+}
+
+/** True where the share sheet takes image files (phones, mostly). */
+function canShareImages() {
+  try {
+    return typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [new File([''], 'test.jpg', { type: 'image/jpeg' })] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Share: the story card (src/lib/share-card.tsx) for Instagram, or the link.
+ * Phones only open the share sheet straight after a tap, so the card is
+ * fetched when the menu opens and is ready by the time "Share to Instagram"
+ * is tapped.
+ */
+function ShareMenu({
+  photo,
+  open,
+  onOpenChange,
+  onToast,
+}: {
+  photo: Photo;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onToast: (message: string) => void;
+}) {
+  const { wrap, trigger, menu } = useMenu(open, onOpenChange);
+  const [card, setCard] = useState<{ id: string; file: File | null; failed: boolean } | null>(null);
+  const [shareImages, setShareImages] = useState(false);
+  const cardUrl = `/p/${photo.id}/story.jpg`;
+  const fileName = `crocshots-${photo.id}.jpg`;
+  const ready = card?.id === photo.id ? card : null;
+
+  function toggle() {
+    if (open) {
+      onOpenChange(false);
+      return;
+    }
+    onOpenChange(true);
+    const images = canShareImages();
+    setShareImages(images);
+    if (images && ready?.file == null) {
+      const id = photo.id;
+      setCard({ id, file: null, failed: false });
+      fetch(cardUrl)
+        .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+        .then((blob) => setCard({ id, file: new File([blob], fileName, { type: 'image/jpeg' }), failed: false }))
+        .catch(() => setCard({ id, file: null, failed: true }));
+    }
+  }
+
+  function download() {
+    const a = document.createElement('a');
+    a.href = cardUrl;
+    a.download = fileName;
+    a.click();
+  }
+
+  async function shareImage() {
+    onOpenChange(false);
+    if (!ready?.file) return download();
+    try {
+      await navigator.share({ files: [ready.file] });
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') download();
+    }
+  }
+
+  async function shareLink() {
+    onOpenChange(false);
+    const url = `${window.location.origin}/p/${photo.id}`;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    if (coarse && navigator.share) {
+      try {
+        await navigator.share({ title: photo.caption || 'Croc or Not?', url });
+      } catch {
+        // dismissed
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      onToast('Link copied');
+    } catch {
+      onToast(url);
+    }
+  }
+
+  const preparing = shareImages && !!ready && !ready.file && !ready.failed;
+  const linkLabel = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && !!navigator.share
+    ? 'Share link'
+    : 'Copy link';
+
   return (
-    <div className={styles.reportWrap} ref={wrap}>
+    <div className={styles.menuWrap} ref={wrap}>
+      <button
+        ref={trigger}
+        type="button"
+        className={styles.action}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+        </svg>
+        <span>Share</span>
+      </button>
+      {open && (
+        <div className={styles.menu} ref={menu} role="group" aria-label="Share this shot">
+          <p className={styles.menuTitle}>Share this shot</p>
+          {shareImages ? (
+            <button type="button" className={styles.menuItem} onClick={shareImage} disabled={preparing}>
+              {preparing ? 'Getting the image ready…' : 'Share to Instagram'}
+              <span className={styles.menuNote}>As a Story-sized image, or to any app</span>
+            </button>
+          ) : (
+            <a className={styles.menuItem} href={cardUrl} download={fileName} onClick={() => onOpenChange(false)}>
+              Download for Instagram
+              <span className={styles.menuNote}>A Story-sized image to post anywhere</span>
+            </a>
+          )}
+          <button type="button" className={styles.menuItem} onClick={shareLink}>
+            {linkLabel}
+            <span className={styles.menuNote}>Send people straight to the vote</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReportButton({
+  open,
+  onOpenChange,
+  onReport,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReport: (reason: ReportReason) => void;
+}) {
+  const { wrap, trigger, menu } = useMenu(open, onOpenChange);
+
+  return (
+    <div className={styles.menuWrap} ref={wrap}>
       <button
         ref={trigger}
         type="button"
@@ -454,10 +571,10 @@ function ReportButton({
         <span>Report</span>
       </button>
       {open && (
-        <div className={styles.reportMenu} ref={menu} role="group" aria-label="Why are you reporting this shot?">
-          <p className={styles.reportTitle}>What’s wrong with it?</p>
+        <div className={styles.menu} ref={menu} role="group" aria-label="Why are you reporting this shot?">
+          <p className={styles.menuTitle}>What’s wrong with it?</p>
           {(Object.keys(REPORT_REASONS) as ReportReason[]).map((reason) => (
-            <button key={reason} type="button" className={styles.reportItem} onClick={() => onReport(reason)}>
+            <button key={reason} type="button" className={styles.menuItem} onClick={() => onReport(reason)}>
               {REPORT_REASONS[reason]}
             </button>
           ))}

@@ -24,8 +24,11 @@ export function serviceClient(): ServiceClient {
 /** Bucket names are shared across the whole project, so it's named after the app. */
 export const PHOTO_BUCKET = 'crocshots';
 
+/** Photos are stored as WebP (see src/lib/image.ts). */
+export const PHOTO_CONTENT_TYPE = 'image/webp';
+
 export function photoPath(id: string) {
-  return `${id}.jpg`;
+  return `${id}.webp`;
 }
 
 export function photoUrl(id: string) {

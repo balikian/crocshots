@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = photo.caption ? `“${photo.caption}”` : 'Croc or Not?';
   const fullTitle = `${title} | Crocshots`;
   const description = `Shot by ${photo.author || 'Anonymous'}. Is it Croc or Not? Cast your vote.`;
-  const image = { url: photo.url, width: photo.width, height: photo.height, alt: photo.caption || 'A shot on Crocshots' };
+  // The branded card (src/lib/share-card.tsx): the shot, the logo and a call to vote.
+  const image = { url: `/p/${photo.id}/card.jpg`, width: 1200, height: 630, alt: photo.caption || 'A shot on Crocshots' };
   return {
     title: { absolute: fullTitle },
     description,

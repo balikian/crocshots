@@ -11,6 +11,7 @@ import { nanoid } from 'nanoid';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import { wilson } from '@/lib/wilson';
+import { METADATA_CHUNKS, webpChunks } from './webp-chunks';
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -185,7 +186,7 @@ describe.skipIf(!url || !serviceKey || !smokeBase)('upload end to end', () => {
   afterAll(async () => {
     if (!uploadedId) return;
     await db.from('photos').delete().eq('id', uploadedId);
-    await db.storage.from('crocshots').remove([`${uploadedId}.jpg`]);
+    await db.storage.from('crocshots').remove([`${uploadedId}.webp`]);
   });
 
   it('stores an uploaded photo with no EXIF or GPS data', async () => {
@@ -204,11 +205,12 @@ describe.skipIf(!url || !serviceKey || !smokeBase)('upload end to end', () => {
     expect(res.status, JSON.stringify(body)).toBe(201);
     uploadedId = body.id;
 
-    const stored = await db.storage.from('crocshots').download(`${uploadedId}.jpg`);
+    const stored = await db.storage.from('crocshots').download(`${uploadedId}.webp`);
     expect(stored.error).toBeNull();
     const bytes = Buffer.from(await stored.data!.arrayBuffer());
-    expect(await exifr.gps(bytes)).toBeUndefined();
-    expect(await exifr.parse(bytes, true)).toBeUndefined();
-    expect((await sharp(bytes).metadata()).exif).toBeUndefined();
+    const meta = await sharp(bytes).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.exif).toBeUndefined();
+    expect(webpChunks(bytes).filter((c) => METADATA_CHUNKS.includes(c))).toEqual([]);
   });
 });

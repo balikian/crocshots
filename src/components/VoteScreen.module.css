@@ -324,11 +324,11 @@
   clip: rect(0 0 0 0);
 }
 
-.reportWrap {
+.menuWrap {
   position: relative;
 }
 
-.reportMenu {
+.menu {
   position: absolute;
   right: 0;
   bottom: calc(100% + 10px);
@@ -345,14 +345,14 @@
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
-.reportTitle {
+.menuTitle {
   margin: 0;
   padding: 8px 12px 6px;
   font-size: 13px;
   color: var(--smoke);
 }
 
-.reportItem {
+.menuItem {
   text-align: left;
   padding: 11px 12px;
   border: 0;
@@ -362,8 +362,34 @@
   font-weight: 500;
 }
 
-.reportItem:hover {
+.menuItem:hover {
   background: rgba(255, 255, 255, 0.12);
+}
+
+/* Share menu items are links or buttons with a second, quieter line. */
+.menuItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--white);
+  text-decoration: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.menuItem:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.menuItem:disabled:hover {
+  background: transparent;
+}
+
+.menuNote {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--smoke);
 }
 
 /* ---- Toast and swipe feedback -------------------------------------------------- */
@@ -597,7 +623,7 @@
     clip: auto;
   }
 
-  .reportMenu {
+  .menu {
     position: fixed;
     left: max(12px, var(--safe-left));
     right: max(12px, var(--safe-right));
@@ -605,7 +631,7 @@
     width: auto;
   }
 
-  .reportItem {
+  .menuItem {
     padding: 14px 12px;
   }
 

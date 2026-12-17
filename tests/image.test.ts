@@ -2,6 +2,7 @@ import exifr from 'exifr';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { ImageRejected, sanitizeImage } from '@/lib/image';
+import { METADATA_CHUNKS, webpChunks } from './webp-chunks';
 
 /** A JPEG that carries GPS coordinates, a camera model and an orientation tag. */
 async function photoWithGps({ width = 800, height = 600, orientation = 1 } = {}) {
@@ -34,14 +35,17 @@ describe('sanitizeImage', () => {
 
     const { data } = await sanitizeImage(input);
 
-    expect(await exifr.gps(data)).toBeUndefined();
-    expect(await exifr.parse(data, true)).toBeUndefined();
+    // exifr can't read WebP, so check the file's chunks and the raw bytes.
+    const chunks = webpChunks(data);
+    expect(chunks.filter((c) => METADATA_CHUNKS.includes(c))).toEqual([]);
+    expect(data.includes('Croc 3000')).toBe(false);
+    expect(data.includes('TestCam')).toBe(false);
     const meta = await sharp(data).metadata();
     expect(meta.exif).toBeUndefined();
     expect(meta.xmp).toBeUndefined();
     expect(meta.iptc).toBeUndefined();
     expect(meta.icc).toBeUndefined();
-    expect(meta.format).toBe('jpeg');
+    expect(meta.format).toBe('webp');
   });
 
   it('applies the EXIF orientation before dropping it', async () => {
@@ -55,13 +59,13 @@ describe('sanitizeImage', () => {
     expect(meta.orientation).toBeUndefined();
   });
 
-  it('accepts PNG and WebP and returns JPEG', async () => {
-    for (const format of ['png', 'webp'] as const) {
+  it('accepts JPEG, PNG and WebP and returns WebP', async () => {
+    for (const format of ['jpeg', 'png', 'webp'] as const) {
       const input = await sharp({ create: { width: 300, height: 200, channels: 4, background: '#fff0' } })
         [format]()
         .toBuffer();
       const out = await sanitizeImage(input);
-      expect((await sharp(out.data).metadata()).format).toBe('jpeg');
+      expect((await sharp(out.data).metadata()).format).toBe('webp');
       expect([out.width, out.height]).toEqual([300, 200]);
     }
   });

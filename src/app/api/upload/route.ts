@@ -4,7 +4,7 @@ import { AUTHOR_MAX, CAPTION_MAX, UPLOAD_MAX_BYTES } from '@/lib/config';
 import { ImageRejected, sanitizeImage } from '@/lib/image';
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit';
 import { clientIp, ensureVoterId } from '@/lib/request';
-import { PHOTO_BUCKET, photoPath, serviceClient } from '@/lib/supabase/service';
+import { PHOTO_BUCKET, PHOTO_CONTENT_TYPE, photoPath, serviceClient } from '@/lib/supabase/service';
 
 // Room for the 4 MB photo plus the form fields.
 const MAX_BODY = UPLOAD_MAX_BYTES + 64 * 1024;
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const path = photoPath(id);
 
   const stored = await db.storage.from(PHOTO_BUCKET).upload(path, image.data, {
-    contentType: 'image/jpeg',
+    contentType: PHOTO_CONTENT_TYPE,
     cacheControl: '31536000',
     upsert: false,
   });
