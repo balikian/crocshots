@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AUTHOR_MAX, CAPTION_MAX } from '@/lib/config';
 import { PrepareError, preparePhoto } from '@/lib/prepare-image';
 import styles from './upload.module.css';
@@ -35,6 +35,23 @@ export function UploadForm() {
   useEffect(() => () => {
     if (photo) URL.revokeObjectURL(photo.preview);
   }, [photo]);
+
+  // Next.js keeps this page mounted but hidden after navigating away (React
+  // Activity), so without this the next visit would show the shot just posted.
+  // Resetting as the page is hidden, rather than on submit, keeps the form from
+  // flashing empty while the new shot's page loads. The name field is kept.
+  const posted = useRef(false);
+  useLayoutEffect(() => {
+    return () => {
+      if (!posted.current) return;
+      posted.current = false;
+      setPhoto(null);
+      setCaption('');
+      setConsent(false);
+      setError(null);
+      setPosting(false);
+    };
+  }, []);
 
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -75,6 +92,7 @@ export function UploadForm() {
         setPosting(false);
         return;
       }
+      posted.current = true;
       router.push(`/p/${data.id}`);
     } catch {
       setError('Upload failed. Check your connection and try again.');
