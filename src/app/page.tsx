@@ -21,6 +21,6 @@ export default function VotePage() {
 
 async function FirstShot() {
   const voterId = await readVoterId();
-  const photo = await nextPhotoFor(voterId ?? '');
-  return <VoteScreen initialPhoto={photo} mode="stream" />;
+  const { photo, viewer } = await nextPhotoFor(voterId ?? '');
+  return <VoteScreen initialPhoto={photo} initialViewer={viewer} mode="stream" />;
 }

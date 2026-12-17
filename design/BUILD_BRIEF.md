@@ -39,7 +39,7 @@ The navigation is the same on every page: logo, then Vote, Hall of Fame, Fresh, 
 
 ## How voting works
 
-1. `/` shows a random visible photo that this voter hasn't voted on and didn't upload.
+1. `/` shows a random visible photo that this voter hasn't voted on and didn't upload. When there are none left, it shows any visible photo at random instead (see 7), so the page always has a photo.
 2. Voters are anonymous. Each browser gets a random voter ID in an httpOnly cookie, set on the first visit and lasting a year.
    - Supabase anonymous sign-in is an acceptable alternative, as long as voting needs no sign-up step.
 3. The voter taps **Not** or **Croc**.
@@ -52,7 +52,7 @@ The navigation is the same on every page: logo, then Vote, Hall of Fame, Fresh, 
    - A **Next shot** button.
 5. **Skip** moves on without voting.
 6. **Share** copies the `/p/[id]` link, or opens the phone's share sheet where there is one.
-7. When the voter has seen everything, show a "You've judged every shot" panel with links to Hall of Fame and Upload.
+7. When the voter has judged everything, keep showing random shots they've already seen: their own as "Your shot" with the votes so far, and the rest with their result. A one-time note says "You've judged every shot." (Changed Dec 17: it used to end on a "You've judged every shot" panel, which left the home page empty while the site had only a few photos.) Only when the site has no visible photos at all, show a "No shots yet" panel with a link to Upload.
 
 ### Rules (enforce them in the database or on the server, not only in the UI)
 

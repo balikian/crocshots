@@ -90,12 +90,21 @@ export async function getViewer(photoId: string, voterId: string | null): Promis
   };
 }
 
+export type NextShot = {
+  photo: Photo | null;
+  viewer: Viewer;
+  /** True when the voter has judged every shot and this one is a rerun. */
+  seenAll: boolean;
+};
+
 /**
- * The next shot for this voter, skipping `exclude`. If only skipped shots are
- * left, they come round again. Returns null when the voter has judged every
- * shot they can.
+ * The next shot for this voter, skipping `exclude`. Shots they can still vote
+ * on come first; if only skipped ones are left, those come round again. Once
+ * they have voted on (or uploaded) every shot, any visible shot is picked at
+ * random, so the page always has a photo. `photo` is null only when the site
+ * has no visible shots at all.
  */
-export async function nextPhotoFor(voterId: string, exclude: string[] = []): Promise<Photo | null> {
+export async function nextPhotoFor(voterId: string, exclude: string[] = []): Promise<NextShot> {
   const db = serviceClient();
   const pick = async (ex: string[]) => {
     const { data, error } = await db.rpc('next_photo', { p_voter_id: voterId, p_exclude: ex });
@@ -103,9 +112,34 @@ export async function nextPhotoFor(voterId: string, exclude: string[] = []): Pro
     const rows = (data ?? []) as PhotoRow[];
     return rows[0] ? toPhoto(rows[0]) : null;
   };
-  const photo = await pick(exclude);
-  if (photo || exclude.length === 0) return photo;
-  return pick([]);
+  const fresh = (await pick(exclude)) ?? (exclude.length ? await pick([]) : null);
+  if (fresh) return { photo: fresh, viewer: { yourVote: null, isOwn: false }, seenAll: false };
+
+  // Nothing left to vote on: show a random shot, avoiding the one just seen.
+  const photo = (await randomVisiblePhoto(exclude)) ?? (exclude.length ? await randomVisiblePhoto([]) : null);
+  if (!photo) return { photo: null, viewer: { yourVote: null, isOwn: false }, seenAll: false };
+  return { photo, viewer: await getViewer(photo.id, voterId || null), seenAll: true };
+}
+
+/** Any visible photo, picked at random, leaving out `exclude`. */
+async function randomVisiblePhoto(exclude: string[]): Promise<Photo | null> {
+  const db = serviceClient();
+  // Ids are checked here too, since they go into the filter string.
+  const ex = exclude.filter((id) => /^[A-Za-z0-9_-]{12}$/.test(id));
+  const notIn = `(${ex.join(',')})`;
+
+  let counted = db.from('photos').select('id', { count: 'exact', head: true }).eq('hidden', false);
+  if (ex.length) counted = counted.not('id', 'in', notIn);
+  const { count, error } = await counted;
+  if (error) fail('randomVisiblePhoto', error);
+  if (!count) return null;
+
+  const offset = Math.floor(Math.random() * count);
+  let query = db.from('photos').select(PUBLIC_COLUMNS).eq('hidden', false).order('id').range(offset, offset);
+  if (ex.length) query = query.not('id', 'in', notIn);
+  const { data, error: pickError } = await query;
+  if (pickError) fail('randomVisiblePhoto', pickError);
+  return data?.[0] ? toPhoto(data[0]) : null;
 }
 
 export type GridKind = 'top' | 'fresh';

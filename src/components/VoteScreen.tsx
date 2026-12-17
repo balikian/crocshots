@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VoteResponse } from '@/app/api/vote/route';
 import { REPORT_REASONS, type ReportReason } from '@/lib/config';
 import { byline, crocPercent, verdictLine, votesLabel, type VoteValue } from '@/lib/format';
-import type { Photo, Viewer } from '@/lib/photos';
+import type { NextShot, Photo, Viewer } from '@/lib/photos';
 import styles from './VoteScreen.module.css';
 
 type Phase = 'voting' | 'result' | 'own' | 'done';
@@ -28,22 +28,26 @@ function initialPhase(photo: Photo | null, viewer?: Viewer): Phase {
   return 'voting';
 }
 
+/** Results to show straight away for a shot the viewer voted on or uploaded. */
+function initialResult(photo: Photo | null, viewer?: Viewer): Result | null {
+  return photo && (viewer?.yourVote || viewer?.isOwn)
+    ? { croc: photo.croc, nots: photo.nots, yourVote: viewer.yourVote }
+    : null;
+}
+
 export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
   const router = useRouter();
   const [photo, setPhoto] = useState(initialPhoto);
   const [phase, setPhase] = useState<Phase>(() => initialPhase(initialPhoto, initialViewer));
-  const [result, setResult] = useState<Result | null>(() =>
-    initialPhoto && (initialViewer?.yourVote || initialViewer?.isOwn)
-      ? { croc: initialPhoto.croc, nots: initialPhoto.nots, yourVote: initialViewer.yourVote }
-      : null,
-  );
+  const [result, setResult] = useState<Result | null>(() => initialResult(initialPhoto, initialViewer));
   const [reportOpen, setReportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragX, setDragX] = useState(0);
 
   const skipped = useRef<string[]>([]);
-  const prefetched = useRef<{ forId: string; promise: Promise<Photo | null> } | null>(null);
+  const prefetched = useRef<{ forId: string; promise: Promise<NextShot> } | null>(null);
+  const toldSeenAll = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const showToast = useCallback((message: string) => {
@@ -56,14 +60,14 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
 
   // ---- Fetching the next shot -------------------------------------------
 
-  const fetchNext = useCallback(async (excludeId?: string): Promise<Photo | null> => {
+  const fetchNext = useCallback(async (excludeId?: string): Promise<NextShot> => {
     const exclude = [...skipped.current, ...(excludeId ? [excludeId] : [])];
     const res = await fetch(`/api/next?exclude=${encodeURIComponent(exclude.join(','))}`, {
       cache: 'no-store',
     });
     if (!res.ok) throw new Error('next failed');
-    const { photo: next } = (await res.json()) as { photo: Photo | null };
-    if (next) new Image().src = next.url; // warm the cache
+    const next = (await res.json()) as NextShot;
+    if (next.photo) new Image().src = next.photo.url; // warm the cache
     return next;
   }, []);
 
@@ -90,10 +94,14 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
       const cached = prefetched.current?.forId === photo.id ? prefetched.current.promise : null;
       prefetched.current = null;
       const next = await (cached ?? fetchNext(photo.id)).catch(() => fetchNext(photo.id));
-      setPhoto(next);
-      setResult(null);
+      setPhoto(next.photo);
+      setResult(initialResult(next.photo, next.viewer));
       setDragX(0);
-      setPhase(next ? 'voting' : 'done');
+      setPhase(initialPhase(next.photo, next.viewer));
+      if (next.seenAll && !toldSeenAll.current) {
+        toldSeenAll.current = true;
+        showToast('You’ve judged every shot. Here are some you’ve seen.');
+      }
     } catch {
       showToast('Couldn’t load the next shot. Check your connection.');
     } finally {
@@ -253,7 +261,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
 
   // ---- Render ----------------------------------------------------------------
 
-  if (phase === 'done' || !photo) return <JudgedAll />;
+  if (phase === 'done' || !photo) return <NoShots />;
 
   const total = result ? result.croc + result.nots : 0;
   const pct = result ? crocPercent(result.croc, result.nots) : 0;
@@ -459,16 +467,14 @@ function ReportButton({
   );
 }
 
-function JudgedAll() {
+/** Shown only when the site has no visible shots at all. */
+function NoShots() {
   return (
     <div className={styles.done}>
       <img src="/icons/croc-thumb-up.svg" alt="" width={160} height={160} className={styles.doneIcon} />
-      <h2 className={styles.doneTitle}>You’ve judged every shot</h2>
-      <p className={styles.doneText}>Check back soon for fresh ones, or add your own.</p>
+      <h2 className={styles.doneTitle}>No shots yet</h2>
+      <p className={styles.doneText}>Spotted someone in Crocs? Be the first to post one.</p>
       <div className={styles.doneLinks}>
-        <Link href="/top" className="button-glass glass">
-          Hall of Fame
-        </Link>
         <Link href="/upload" className="button-primary">
           Upload a shot
         </Link>
