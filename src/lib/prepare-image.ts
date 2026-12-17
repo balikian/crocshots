@@ -7,6 +7,20 @@ import { UPLOAD_MAX_BYTES, UPLOAD_MIN_SIDE, UPLOAD_TARGET_SIDE } from '@/lib/con
 
 export class PrepareError extends Error {}
 
+/** Part of the upright photo to keep, in percent of its width and height (0–100). */
+export type CropArea = { x: number; y: number; width: number; height: number };
+
+/** The crop as a pixel rectangle inside a width×height photo, kept within its edges. */
+export function cropRect(width: number, height: number, crop?: CropArea) {
+  if (!crop) return { sx: 0, sy: 0, sw: width, sh: height };
+  const clamp = (v: number) => Math.min(100, Math.max(0, v));
+  const sx = Math.round((width * clamp(crop.x)) / 100);
+  const sy = Math.round((height * clamp(crop.y)) / 100);
+  const sw = Math.min(width - sx, Math.round((width * clamp(crop.width)) / 100));
+  const sh = Math.min(height - sy, Math.round((height * clamp(crop.height)) / 100));
+  return { sx, sy, sw, sh };
+}
+
 async function decode(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close?: () => void }> {
   if ('createImageBitmap' in window) {
     try {
@@ -40,15 +54,27 @@ function toBlob(canvas: HTMLCanvasElement, quality: number) {
   );
 }
 
-export async function preparePhoto(file: File): Promise<{ blob: Blob; width: number; height: number }> {
+/**
+ * Prepare a photo for upload, optionally cropped first. The crop is cut from
+ * the full-resolution original, then scaled down, so a tight crop stays sharp.
+ */
+export async function preparePhoto(
+  file: File,
+  crop?: CropArea,
+): Promise<{ blob: Blob; width: number; height: number }> {
   const image = await decode(file);
   try {
     if (image.width < UPLOAD_MIN_SIDE || image.height < UPLOAD_MIN_SIDE) {
       throw new PrepareError(`That photo is too small. Each side must be at least ${UPLOAD_MIN_SIDE} pixels.`);
     }
-    const scale = Math.min(1, UPLOAD_TARGET_SIDE / Math.max(image.width, image.height));
-    const width = Math.max(UPLOAD_MIN_SIDE, Math.round(image.width * scale));
-    const height = Math.max(UPLOAD_MIN_SIDE, Math.round(image.height * scale));
+    const { sx, sy, sw, sh } = cropRect(image.width, image.height, crop);
+    if (sw < UPLOAD_MIN_SIDE || sh < UPLOAD_MIN_SIDE) {
+      throw new PrepareError(`That crop is too small. Each side must be at least ${UPLOAD_MIN_SIDE} pixels of the photo.`);
+    }
+
+    const scale = Math.min(1, UPLOAD_TARGET_SIDE / Math.max(sw, sh));
+    const width = Math.max(UPLOAD_MIN_SIDE, Math.round(sw * scale));
+    const height = Math.max(UPLOAD_MIN_SIDE, Math.round(sh * scale));
 
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -58,7 +84,7 @@ export async function preparePhoto(file: File): Promise<{ blob: Blob; width: num
     ctx.fillStyle = '#ffffff'; // transparent PNGs get a white background, as on the server
     ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image.source, 0, 0, width, height);
+    ctx.drawImage(image.source, sx, sy, sw, sh, 0, 0, width, height);
 
     for (let quality = 0.86; quality >= 0.4; quality -= 0.08) {
       const blob = await toBlob(canvas, quality);

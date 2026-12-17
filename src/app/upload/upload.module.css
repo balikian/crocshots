@@ -188,3 +188,103 @@
   justify-content: center;
   gap: 12px;
 }
+
+/* ---- Camera, crop and photo tools ------------------------------------------ */
+
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  opacity: 0;
+}
+
+/* Only phones and tablets open a camera from a file input. */
+.camera {
+  display: none;
+  align-self: stretch;
+  justify-content: center;
+  gap: 10px;
+  margin-top: -8px;
+}
+
+@media (pointer: coarse) {
+  .camera {
+    display: inline-flex;
+  }
+}
+
+.photoTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: -12px;
+}
+
+.photoTools .change {
+  margin-top: 0;
+}
+
+.cropper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.cropTitle {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.cropHint {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--smoke);
+}
+
+.shapes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shape {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.shapeOn {
+  background: var(--white);
+  border-color: var(--white);
+  color: var(--ink);
+}
+
+.cropArea {
+  display: flex;
+  justify-content: center;
+  /* Stops the page scrolling while a finger drags the crop box. */
+  touch-action: none;
+}
+
+.cropImage {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+}
+
+.cropActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}

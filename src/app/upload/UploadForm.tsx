@@ -2,22 +2,30 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { AUTHOR_MAX, CAPTION_MAX } from '@/lib/config';
-import { PrepareError, preparePhoto } from '@/lib/prepare-image';
+import { type CropArea, PrepareError, preparePhoto } from '@/lib/prepare-image';
+import { CropEditor } from './CropEditor';
 import styles from './upload.module.css';
 
 const AUTHOR_KEY = 'crocshots:author';
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
 
 type Prepared = { blob: Blob; width: number; height: number; preview: string };
+/** The photo as chosen, before any crop. Crops are cut again from `file`. */
+type Original = Prepared & { file: File };
 
 export function UploadForm() {
   const router = useRouter();
   const ids = { caption: useId(), author: useId(), consent: useId(), error: useId() };
   const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
 
+  const [original, setOriginal] = useState<Original | null>(null);
+  /** What gets posted: the original, or the cropped version. */
   const [photo, setPhoto] = useState<Prepared | null>(null);
+  const [crop, setCrop] = useState<CropArea | null>(null);
+  const [cropping, setCropping] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [caption, setCaption] = useState('');
@@ -35,9 +43,21 @@ export function UploadForm() {
     if (el && !el.value) el.value = (localStorage.getItem(AUTHOR_KEY) ?? '').slice(0, AUTHOR_MAX);
   };
 
-  useEffect(() => () => {
-    if (photo) URL.revokeObjectURL(photo.preview);
-  }, [photo]);
+  // Preview URLs are freed only when replaced. Freeing them in an effect
+  // cleanup would break them when Next.js hides this page and shows it again.
+  const previews = useRef(new Set<string>());
+  const newPreview = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    previews.current.add(url);
+    return url;
+  };
+  const freePreviews = (keep?: string) => {
+    for (const url of previews.current) {
+      if (url === keep) continue;
+      URL.revokeObjectURL(url);
+      previews.current.delete(url);
+    }
+  };
 
   // Next.js keeps this page mounted but hidden after navigating away (React
   // Activity), so the form is cleared as soon as a post succeeds (see submit),
@@ -51,7 +71,12 @@ export function UploadForm() {
     setPreparing(true);
     try {
       const prepared = await preparePhoto(file);
-      setPhoto({ ...prepared, preview: URL.createObjectURL(prepared.blob) });
+      freePreviews();
+      const preview = newPreview(prepared.blob);
+      setOriginal({ ...prepared, preview, file });
+      setPhoto({ ...prepared, preview });
+      setCrop(null);
+      setCropping(false);
     } catch (e) {
       setError(e instanceof PrepareError ? e.message : 'Couldn’t process that photo.');
     } finally {
@@ -59,9 +84,34 @@ export function UploadForm() {
     }
   }
 
+  async function applyCrop(area: CropArea) {
+    if (!original) return;
+    setError(null);
+    setPreparing(true);
+    try {
+      const prepared = await preparePhoto(original.file, area);
+      freePreviews(original.preview);
+      setPhoto({ ...prepared, preview: newPreview(prepared.blob) });
+      setCrop(area);
+      setCropping(false);
+    } catch (e) {
+      setError(e instanceof PrepareError ? e.message : 'Couldn’t crop that photo.');
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function undoCrop() {
+    if (!original) return;
+    freePreviews(original.preview);
+    setPhoto({ blob: original.blob, width: original.width, height: original.height, preview: original.preview });
+    setCrop(null);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!photo) return setError('Choose a photo first.');
+    if (cropping) return setError('Apply or cancel the crop first.');
     if (!consent) return setError('Confirm that everyone in the photo is OK with it being posted.');
     setError(null);
     setPosting(true);
@@ -87,7 +137,11 @@ export function UploadForm() {
       // Clear the form now, not when the page is hidden: tapping another link
       // before the shot's page opens cancels that navigation, and the page
       // would never be hidden. The name field is kept.
+      freePreviews();
+      setOriginal(null);
       setPhoto(null);
+      setCrop(null);
+      setCropping(false);
       setCaption('');
       setConsent(false);
       setPosting(false);
@@ -118,6 +172,15 @@ export function UploadForm() {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-describedby={error ? ids.error : undefined}>
+      {cropping && original ? (
+        <CropEditor
+          src={original.preview}
+          initial={crop}
+          busy={preparing}
+          onCancel={() => setCropping(false)}
+          onApply={applyCrop}
+        />
+      ) : (
       <div
         className={`${styles.drop} ${dragging ? styles.dragging : ''} ${photo ? styles.hasPhoto : ''}`}
         onDragOver={(e) => {
@@ -155,10 +218,45 @@ export function UploadForm() {
           disabled={preparing || posting}
         />
       </div>
-      {photo && (
-        <button type="button" className={styles.change} onClick={() => fileInput.current?.click()} disabled={posting}>
-          Choose a different photo
+      )}
+
+      {/* Opens the camera straight away on phones. Hidden on computers, which ignore `capture`. */}
+      <input
+        ref={cameraInput}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className={styles.hiddenInput}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          void choose(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+      {!photo && !preparing && (
+        <button type="button" className={`button-glass glass ${styles.camera}`} onClick={() => cameraInput.current?.click()}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+          Take a photo
         </button>
+      )}
+      {photo && !cropping && (
+        <div className={styles.photoTools}>
+          <button type="button" className={styles.change} onClick={() => setCropping(true)} disabled={posting || preparing}>
+            {crop ? 'Change crop' : 'Crop'}
+          </button>
+          {crop && (
+            <button type="button" className={styles.change} onClick={undoCrop} disabled={posting || preparing}>
+              Undo crop
+            </button>
+          )}
+          <button type="button" className={styles.change} onClick={() => fileInput.current?.click()} disabled={posting || preparing}>
+            Choose a different photo
+          </button>
+        </div>
       )}
 
       <div className={styles.field}>
@@ -206,7 +304,7 @@ export function UploadForm() {
         </p>
       )}
 
-      <button type="submit" className={`button-primary ${styles.submit}`} disabled={posting || preparing}>
+      <button type="submit" className={`button-primary ${styles.submit}`} disabled={posting || preparing || cropping}>
         {posting ? 'Posting…' : 'Post shot'}
       </button>
       <p className={styles.fine}>Location data is stripped from every photo before it’s stored.</p>
