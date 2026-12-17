@@ -35,13 +35,13 @@ npm run dev                  # http://localhost:3002 (each local project has its
 ### 3. Vercel
 
 1. **Add New → Project**, import this GitHub repo. The defaults for Next.js are right.
-2. Add the variables from `.env.example` under **Settings → Environment Variables** (Production and Preview). `CRON_SECRET` is only needed in Production.
+2. Add the variables from `.env.example` under **Settings → Environment Variables** (Production and Preview).
 3. Deploy. Then **Settings → Domains**: add `crocshots.com` (and `www.crocshots.com`) and set the DNS records Vercel shows at your registrar.
 4. **Analytics → Enable** (Web Analytics). The page code is already in place; visit counts appear after the next deploy.
 
 The site runs on Vercel's free Hobby plan, which is for non-commercial use only. Adding ads or affiliate links would likely need Vercel Pro.
 
-**Keeping a free Supabase project awake:** not needed in the shared project, which is on a paid plan and never pauses; the job is harmless there. Free projects pause after a week of low database activity. `vercel.json` schedules `/api/cron/keepalive` once a day (Vercel Cron, production deployments only), which makes one small read. Check it under **Settings → Cron Jobs**. It refuses requests without `Authorization: Bearer $CRON_SECRET`, which Vercel sends automatically.
+The Supabase project is on a paid plan, so it never pauses for inactivity. A free Supabase project pauses after a week of low database activity, so moving to one would need a daily keep-alive request (a Vercel Cron job that makes one small read). One existed until Dec 17 and was removed; see git history.
 
 ## Scripts
 

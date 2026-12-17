@@ -13,7 +13,7 @@ What sharing a project means for Crocshots:
   - Checked locally (PGlite) with both apps' migrations applied in either order: two separate `photos` tables, two buckets with the right public settings, votes work as the server, and the browser roles are refused.
 - **Sign-in settings cover the whole project.** "Allow new users to sign up" stays off, which suits both apps: Crocshots has one admin, and Wolfpack's demo signs visitors in as made-up people. Crocshots's Site URL and email template can stay as they are, since the demo doesn't send sign-in emails. Add both apps' addresses to the Redirect URLs list.
 - **Sign-in accounts are shared** (`auth.users`). Wolfpack's nightly reset deletes only its own demo accounts, which have fixed IDs. A Crocshots admin account gets nothing in Wolfpack, because Wolfpack needs a row in its `members` table.
-- **The keepalive cron isn't needed** on a paid project, which doesn't pause. It's harmless to keep.
+- **No keep-alive job.** A paid project doesn't pause, so the daily keep-alive cron (built for a free project) was removed on Dec 17.
 
 ## Open questions
 
