@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { Nav } from '@/components/Nav';
 import { VoteFallback } from '@/components/VoteFallback';
 import { VoteScreen } from '@/components/VoteScreen';
-import { getViewer, getVisiblePhoto } from '@/lib/photos';
+import { getShotForViewer, getViewer, getVisiblePhoto } from '@/lib/photos';
 import { readVoterId } from '@/lib/request';
 
 type Props = { params: Promise<{ id: string }> };
@@ -12,7 +12,9 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const photo = await getVisiblePhoto(id);
-  if (!photo) return { title: 'Shot not found', robots: { index: false } };
+  // Not visible: past the proxy, that's the uploader's own shot waiting for
+  // approval (or one hidden a moment ago).
+  if (!photo) return { title: 'Your shot', robots: { index: false } };
 
   const title = photo.caption ? `“${photo.caption}”` : 'Croc or Not?';
   const fullTitle = `${title} | Crocshots`;
@@ -44,14 +46,17 @@ export default function PhotoPage({ params }: Props) {
 async function Shot({ params }: Props) {
   const { id } = await params;
   // The proxy already answers 404 for missing and hidden shots; this covers
-  // the moment between that check and now.
-  const [photo, voterId] = await Promise.all([getVisiblePhoto(id), readVoterId()]);
-  if (!photo) notFound();
+  // the moment between that check and now. A shot waiting for approval is
+  // shown only to the person who posted it.
+  const voterId = await readVoterId();
+  const shot = await getShotForViewer(id, voterId);
+  if (!shot) notFound();
+  const { photo, pending } = shot;
   const viewer = await getViewer(photo.id, voterId);
   return (
     <>
       <h1 className="visually-hidden">{photo.caption || 'Croc or not?'}</h1>
-      <VoteScreen key={photo.id} initialPhoto={photo} mode="single" initialViewer={viewer} />
+      <VoteScreen key={photo.id} initialPhoto={photo} mode="single" initialViewer={viewer} pending={pending} />
     </>
   );
 }

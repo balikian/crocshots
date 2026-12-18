@@ -20,6 +20,8 @@ export type Photo = {
 export type AdminPhoto = Photo & {
   reports: number;
   hidden: boolean;
+  /** Waiting in the Pending tab (always hidden too). */
+  needsReview: boolean;
   reasons: Partial<Record<ReportReason, number>>;
 };
 
@@ -37,13 +39,14 @@ type PhotoRow = {
   nots: number;
   reports: number;
   hidden: boolean;
+  needs_review: boolean;
   uploader: string;
 };
 
 const PUBLIC_COLUMNS = 'id, caption, author, width, height, created_at, croc, nots';
-const ADMIN_COLUMNS = `${PUBLIC_COLUMNS}, reports, hidden`;
+const ADMIN_COLUMNS = `${PUBLIC_COLUMNS}, reports, hidden, needs_review`;
 
-export function toPhoto(row: Omit<PhotoRow, 'reports' | 'hidden' | 'uploader'>): Photo {
+export function toPhoto(row: Omit<PhotoRow, 'reports' | 'hidden' | 'needs_review' | 'uploader'>): Photo {
   return {
     id: row.id,
     caption: row.caption,
@@ -73,6 +76,27 @@ export async function getVisiblePhoto(id: string): Promise<Photo | null> {
     .maybeSingle();
   if (error) fail('getVisiblePhoto', error);
   return data ? toPhoto(data) : null;
+}
+
+/**
+ * The shot for /p/[id]: any visible shot, or the viewer's own shot while it
+ * waits for approval (`pending`). Null for everyone else.
+ */
+export async function getShotForViewer(
+  id: string,
+  voterId: string | null,
+): Promise<{ photo: Photo; pending: boolean } | null> {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(id)) return null;
+  const { data, error } = await serviceClient()
+    .from('photos')
+    .select(`${PUBLIC_COLUMNS}, hidden, needs_review, uploader`)
+    .eq('id', id)
+    .maybeSingle();
+  if (error) fail('getShotForViewer', error);
+  if (!data) return null;
+  if (!data.hidden) return { photo: toPhoto(data), pending: false };
+  if (data.needs_review && voterId && data.uploader === voterId) return { photo: toPhoto(data), pending: true };
+  return null;
 }
 
 export async function getViewer(photoId: string, voterId: string | null): Promise<Viewer> {
@@ -168,26 +192,51 @@ export async function listPhotos(kind: GridKind, offset = 0) {
   };
 }
 
-export type AdminTab = 'reported' | 'hidden' | 'recent';
+export type AdminTab = 'pending' | 'reported' | 'hidden' | 'recent';
+
+type AdminRow = Omit<PhotoRow, 'uploader'>;
 
 export async function listAdminPhotos(tab: AdminTab): Promise<AdminPhoto[]> {
-  const db = serviceClient();
-  let query = db.from('photos').select(ADMIN_COLUMNS).limit(100);
-  if (tab === 'reported') {
+  let query = serviceClient().from('photos').select(ADMIN_COLUMNS).limit(100);
+  if (tab === 'pending') {
+    // Takedown requests and reported shots first, then uploads oldest first.
+    query = query.eq('needs_review', true).order('reports', { ascending: false }).order('created_at', { ascending: true });
+  } else if (tab === 'reported') {
     query = query.gt('reports', 0).order('reports', { ascending: false }).order('created_at', { ascending: false });
   } else if (tab === 'hidden') {
-    query = query.eq('hidden', true).order('created_at', { ascending: false });
+    query = query.eq('hidden', true).eq('needs_review', false).order('created_at', { ascending: false });
   } else {
     query = query.order('created_at', { ascending: false });
   }
   const { data, error } = await query;
   if (error) fail('listAdminPhotos', error);
-  const rows = (data ?? []) as Omit<PhotoRow, 'uploader'>[];
+  return withReasons((data ?? []) as AdminRow[]);
+}
 
+/** One shot by id for the admin's "Find a shot" box, whatever its state. */
+export async function getAdminPhoto(id: string): Promise<AdminPhoto | null> {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(id)) return null;
+  const { data, error } = await serviceClient().from('photos').select(ADMIN_COLUMNS).eq('id', id).maybeSingle();
+  if (error) fail('getAdminPhoto', error);
+  return data ? (await withReasons([data as AdminRow]))[0] : null;
+}
+
+/** How many shots wait in the Pending tab. */
+export async function countPending(): Promise<number> {
+  const { count, error } = await serviceClient()
+    .from('photos')
+    .select('id', { count: 'exact', head: true })
+    .eq('needs_review', true);
+  if (error) fail('countPending', error);
+  return count ?? 0;
+}
+
+/** Adds the count of each report reason to admin rows. */
+async function withReasons(rows: AdminRow[]): Promise<AdminPhoto[]> {
   const reasons = new Map<string, Partial<Record<ReportReason, number>>>();
   const ids = rows.filter((r) => r.reports > 0).map((r) => r.id);
   if (ids.length) {
-    const { data: reportRows, error: reportError } = await db
+    const { data: reportRows, error: reportError } = await serviceClient()
       .from('reports')
       .select('photo_id, reason')
       .in('photo_id', ids);
@@ -202,6 +251,7 @@ export async function listAdminPhotos(tab: AdminTab): Promise<AdminPhoto[]> {
     ...toPhoto(r),
     reports: r.reports,
     hidden: r.hidden,
+    needsReview: r.needs_review,
     reasons: reasons.get(r.id) ?? {},
   }));
 }

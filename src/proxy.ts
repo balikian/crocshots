@@ -9,7 +9,8 @@ type CookieToSet = { name: string; value: string; options?: Parameters<NextRespo
  * 1. Issues the anonymous voter cookie on the first visit, and makes it
  *    visible to this same request so the first page render can use it.
  * 2. Refreshes the Supabase Auth session on admin routes.
- * 3. Returns a real 404 for /p/[id] when the photo is missing or hidden. With
+ * 3. Returns a real 404 for /p/[id] when the photo is missing or hidden
+ *    (except to its uploader while it waits for approval). With
  *    Cache Components the page shell starts streaming (status 200) before the
  *    page can check, so the check has to happen here.
  */
@@ -47,7 +48,8 @@ export async function proxy(request: NextRequest) {
 
   let response: NextResponse;
   const photoMatch = pathname.match(/^\/p\/([^/]+)\/?$/);
-  if (photoMatch && url && !(await isVisiblePhoto(url, decodeURIComponent(photoMatch[1])))) {
+  const voterId = request.cookies.get(VOTER_COOKIE)?.value;
+  if (photoMatch && url && !(await isVisiblePhoto(url, decodeURIComponent(photoMatch[1]), voterId))) {
     // A rewrite can't set its own status, but a path with no route is served
     // by app/not-found.tsx with a real 404.
     response = NextResponse.rewrite(new URL('/_shot-not-found', request.url));
@@ -59,13 +61,18 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-async function isVisiblePhoto(url: string, id: string) {
+/** Visible to everyone, or the viewer's own shot waiting for approval. */
+async function isVisiblePhoto(url: string, id: string, voterId: string | undefined) {
   if (!/^[A-Za-z0-9_-]{12}$/.test(id)) return false;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return true; // let the page decide
+  // Both ids are checked against strict patterns, so they are safe in the filter.
+  const visible = isVoterId(voterId)
+    ? `or=(hidden.is.false,and(needs_review.is.true,uploader.eq.${voterId}))`
+    : 'hidden=is.false';
   try {
     const res = await fetch(
-      `${url}/rest/v1/photos?select=id&id=eq.${id}&hidden=is.false&limit=1`,
+      `${url}/rest/v1/photos?select=id&id=eq.${id}&${visible}&limit=1`,
       {
         // New-style secret keys (sb_secret_…) go in apikey only; legacy JWT
         // service keys also need the Authorization header.

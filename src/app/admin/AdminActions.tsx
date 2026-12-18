@@ -6,14 +6,22 @@ import styles from './admin.module.css';
 
 type Action = 'hide' | 'unhide' | 'approve' | 'delete';
 
-export function AdminActions({ id, hidden, reports }: { id: string; hidden: boolean; reports: number }) {
+type Props = {
+  id: string;
+  hidden: boolean;
+  reports: number;
+  /** Waiting in the Pending tab: offer Approve and Deny only. */
+  needsReview: boolean;
+};
+
+export function AdminActions({ id, hidden, reports, needsReview }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  async function run(action: Action) {
-    if (action === 'delete' && !confirm('Delete this shot for good? Its votes and reports go too.')) return;
+  async function run(action: Action, confirmText?: string) {
+    if (confirmText && !confirm(confirmText)) return;
     setBusy(action);
     setError(null);
     try {
@@ -35,6 +43,31 @@ export function AdminActions({ id, hidden, reports }: { id: string; hidden: bool
     }
   }
 
+  const errorNote = error && (
+    <span className={styles.actionError} role="alert">
+      {error}
+    </span>
+  );
+
+  if (needsReview) {
+    return (
+      <div className={styles.reviewActions}>
+        <button type="button" className={`${styles.action} ${styles.approve}`} onClick={() => run('approve')} disabled={!!busy}>
+          {busy === 'approve' ? 'Approving…' : 'Approve'}
+        </button>
+        <button
+          type="button"
+          className={styles.action}
+          onClick={() => run('delete', 'Deny this shot? It is deleted for good.')}
+          disabled={!!busy}
+        >
+          {busy === 'delete' ? 'Denying…' : 'Deny'}
+        </button>
+        {errorNote}
+      </div>
+    );
+  }
+
   return (
     <div className={styles.actions}>
       {hidden ? (
@@ -46,19 +79,20 @@ export function AdminActions({ id, hidden, reports }: { id: string; hidden: bool
           Hide
         </button>
       )}
-      {(reports > 0 || hidden) && (
+      {reports > 0 && !hidden && (
         <button type="button" className={styles.action} onClick={() => run('approve')} disabled={!!busy}>
-          Approve
+          Clear reports
         </button>
       )}
-      <button type="button" className={`${styles.action} ${styles.danger}`} onClick={() => run('delete')} disabled={!!busy}>
+      <button
+        type="button"
+        className={`${styles.action} ${styles.danger}`}
+        onClick={() => run('delete', 'Delete this shot for good? Its votes and reports go too.')}
+        disabled={!!busy}
+      >
         Delete
       </button>
-      {error && (
-        <span className={styles.actionError} role="alert">
-          {error}
-        </span>
-      )}
+      {errorNote}
     </div>
   );
 }

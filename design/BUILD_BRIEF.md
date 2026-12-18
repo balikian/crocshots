@@ -101,6 +101,11 @@ Vercel functions reject request bodies over about 4.5 MB, and phone photos are o
 - If the database insert fails, delete the stored file.
 - Use random, URL-safe IDs of 12 characters.
 
+**Approval** (added Dec 17)
+- Every new shot waits for the admin's approval before anyone else sees it. It is stored hidden, with `needs_review` set, and appears in the admin's Pending tab.
+- After posting, the form says the shot goes live once it's approved and shows the photo. Its uploader can open `/p/[id]`, which says "Waiting for approval" and offers no Share; everyone else gets a 404.
+- There is no automatic image check. Approving by hand is enough at this volume. If uploads grow, a moderation API could deny obvious problems first, but it should never approve on its own.
+
 **Storage**
 - Use a Supabase Storage bucket, `crocshots`, with public read access. (It was `photos`; renamed Dec 16 because the Supabase project is shared with another app. See ROADMAP.md.)
 - Upload only from server code, using the service role key.
@@ -110,20 +115,22 @@ Vercel functions reject request bodies over about 4.5 MB, and phone photos are o
 
 - Each photo has a Report button (a flag icon) with these reasons:
   - No Crocs in this photo
-  - Posted without permission
+  - Posted without permission (with the note "Is it you, or did you take it? This takes it down right away." This is how people ask for a takedown.)
   - Inappropriate or offensive
   - Spam
 - Each voter can report a photo once (unique on `(photo_id, voter_id)`). Rate limit reports to 40 per hour per IP.
-- **A photo that reaches 3 reports is hidden automatically.** Hidden photos disappear from Vote, the grids, and `/p/[id]` (which returns 404).
+- **A "Posted without permission" report hides the photo at once; any other reason hides it at the third report.** Either way it goes back to the Pending tab for review (changed Dec 17; before, every reason needed 3 reports). Anyone can hide a shot this way, but the admin just approves it again. Hidden photos disappear from Vote, the grids, and `/p/[id]` (which returns 404).
 - `/admin` requires Supabase Auth and checks that the user is the owner. Use an allowlist in an environment variable or an `admins` table.
-- The admin page has three tabs:
+- The admin page has four tabs:
+  - **Pending** (the default, with a count): new uploads and shots hidden by reports, as a grid of large thumbnails showing the whole photo, each tagged "New upload", "Takedown request" or "N reports". Takedown requests and reported shots come first, then uploads oldest first. Each card has **Approve** (clears its reports and shows it) and **Deny** (deletes it, after a confirm). Clicking a thumbnail opens the full-size photo.
   - **Reported:** the most reported first, with a count for each reason.
-  - **Hidden.**
+  - **Hidden:** shots the admin hid by hand.
   - **Recent.**
-- Admin actions on a photo:
+- A **Find a shot** box takes a pasted link (a `/p/` page, a card or photo file, or the bare id) and shows that one shot with its actions. Use it for takedown requests that arrive some other way.
+- Admin actions on a shot outside Pending:
   - **Hide.**
   - **Unhide.**
-  - **Approve:** clears its reports and unhides it.
+  - **Clear reports** (on a visible shot with reports).
   - **Delete:** removes the database rows and the stored file.
 
 ## Data model (Postgres)
@@ -142,8 +149,10 @@ create table photos (
   nots        int  not null default 0,
   score       double precision not null default 0,  -- Wilson lower bound
   reports     int  not null default 0,
-  hidden      boolean not null default false,
-  uploader    text not null                 -- voter id of the uploader
+  hidden      boolean not null default true,   -- new shots start hidden...
+  needs_review boolean not null default true,  -- ...and in the Pending tab
+  uploader    text not null,                -- voter id of the uploader
+  check (not needs_review or hidden)
 );
 create index photos_fresh on photos (hidden, created_at desc);
 create index photos_top   on photos (hidden, score desc);
@@ -254,6 +263,7 @@ The design is modern and simple. **The vote screen is one photo, full screen, wi
 - [ ] A second vote by the same voter on the same photo does nothing, and voters can't vote on their own photos.
 - [ ] Hall of Fame ordering follows the Wilson score.
 - [ ] Three reports hide a photo, and the admin can approve, hide, unhide and delete it.
+- [ ] New uploads wait in the Pending tab until approved; a "Posted without permission" report hides a shot at once and sends it back there.
 - [ ] An uploaded photo with GPS data in it is stored with no EXIF data.
 - [ ] A phone photo over 4.5 MB uploads successfully.
 - [ ] Rate limits still hold across separate serverless instances.

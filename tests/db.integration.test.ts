@@ -34,7 +34,8 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
   const runId = nanoid(8);
   const voter = (name: string) => `test-${runId}-${name}`;
 
-  async function makePhoto(opts: { uploader?: string; hidden?: boolean } = {}) {
+  /** A test shot, visible unless hidden (by the admin) or pending (waiting for review). */
+  async function makePhoto(opts: { uploader?: string; hidden?: boolean; pending?: boolean } = {}) {
     const id = nanoid(12);
     const { error } = await db.from('photos').insert({
       id,
@@ -42,7 +43,8 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
       width: 800,
       height: 600,
       uploader: opts.uploader ?? voter('uploader'),
-      hidden: opts.hidden ?? false,
+      hidden: opts.hidden ?? opts.pending ?? false,
+      needs_review: opts.pending ?? false,
     });
     if (error) throw error;
     created.push(id);
@@ -108,16 +110,39 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
     expect((await report(voter('r1'))).data).toMatchObject({ counted: false, hidden: false });
     expect((await report(voter('r2'))).data).toMatchObject({ counted: true, hidden: false });
     expect((await report(voter('r3'))).data).toMatchObject({ counted: true, hidden: true });
+    const queued = await db.from('photos').select('hidden, needs_review').eq('id', id).single();
+    expect(queued.data).toEqual({ hidden: true, needs_review: true });
 
     // Hidden: no more votes or reports.
     expect((await vote(id, voter('late'), true)).error?.message).toContain('photo_not_found');
 
     // Approve clears reports and unhides.
     await db.rpc('approve_photo', { p_photo_id: id });
-    const { data } = await db.from('photos').select('reports, hidden').eq('id', id).single();
-    expect(data).toEqual({ reports: 0, hidden: false });
+    const { data } = await db.from('photos').select('reports, hidden, needs_review').eq('id', id).single();
+    expect(data).toEqual({ reports: 0, hidden: false, needs_review: false });
     const { count } = await db.from('reports').select('*', { count: 'exact', head: true }).eq('photo_id', id);
     expect(count).toBe(0);
+  });
+
+  it('hides a shot at once on a "Posted without permission" report, for review', async () => {
+    const id = await makePhoto();
+    const { data } = await db.rpc('report_photo', { p_photo_id: id, p_voter_id: voter('me-in-it'), p_reason: 'no_permission' });
+    expect(data).toMatchObject({ counted: true, hidden: true });
+    const row = await db.from('photos').select('hidden, needs_review, reports').eq('id', id).single();
+    expect(row.data).toEqual({ hidden: true, needs_review: true, reports: 1 });
+  });
+
+  it('starts new shots hidden and waiting for review', async () => {
+    const id = nanoid(12);
+    const { error } = await db.from('photos').insert({ id, width: 800, height: 600, uploader: voter('new') });
+    expect(error).toBeNull();
+    created.push(id);
+    const { data } = await db.from('photos').select('hidden, needs_review').eq('id', id).single();
+    expect(data).toEqual({ hidden: true, needs_review: true });
+
+    // Waiting for review always means hidden.
+    const shown = await db.from('photos').update({ hidden: false }).eq('id', id);
+    expect(shown.error?.message).toContain('photos_review_is_hidden');
   });
 
   it('rejects unknown report reasons', async () => {
@@ -130,6 +155,7 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
     const me = voter('next');
     const own = await makePhoto({ uploader: me });
     const hidden = await makePhoto({ hidden: true });
+    const pending = await makePhoto({ pending: true });
     const voted = await makePhoto();
     await vote(voted, me, true);
     const fresh = await makePhoto();
@@ -144,6 +170,7 @@ describe.skipIf(!url || !serviceKey)('database rules', () => {
     }
     expect(seen.has(own)).toBe(false);
     expect(seen.has(hidden)).toBe(false);
+    expect(seen.has(pending)).toBe(false);
     expect(seen.has(voted)).toBe(false);
 
     const { data: skipped } = await db.rpc('next_photo', { p_voter_id: me, p_exclude: [fresh] });
@@ -204,6 +231,10 @@ describe.skipIf(!url || !serviceKey || !smokeBase)('upload end to end', () => {
     const body = await res.json();
     expect(res.status, JSON.stringify(body)).toBe(201);
     uploadedId = body.id;
+
+    // It waits for the admin's approval.
+    const row = await db.from('photos').select('hidden, needs_review').eq('id', uploadedId).single();
+    expect(row.data).toEqual({ hidden: true, needs_review: true });
 
     const stored = await db.storage.from('crocshots').download(`${uploadedId}.webp`);
     expect(stored.error).toBeNull();

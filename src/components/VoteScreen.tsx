@@ -17,6 +17,8 @@ type Props = {
   /** 'stream' is the endless Vote page; 'single' is /p/[id]. */
   mode: 'stream' | 'single';
   initialViewer?: Viewer;
+  /** The viewer's own shot, still waiting for approval (single mode only). */
+  pending?: boolean;
 };
 
 const SWIPE_THRESHOLD = 80;
@@ -35,7 +37,7 @@ function initialResult(photo: Photo | null, viewer?: Viewer): Result | null {
     : null;
 }
 
-export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
+export function VoteScreen({ initialPhoto, mode, initialViewer, pending = false }: Props) {
   const router = useRouter();
   const [photo, setPhoto] = useState(initialPhoto);
   const [phase, setPhase] = useState<Phase>(() => initialPhase(initialPhoto, initialViewer));
@@ -177,7 +179,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
           showToast(data.error ?? 'The report didn’t go through.');
           return;
         }
-        showToast('Thanks. We’ll take a look.');
+        showToast(data.hidden ? 'Thanks. It’s hidden until we take a look.' : 'Thanks. We’ll take a look.');
         if (mode === 'stream') {
           skipped.current = [...skipped.current.slice(-90), photo.id];
           void advance();
@@ -307,8 +309,10 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
             </div>
           ) : (
             <div className={styles.result}>
-              {phase === 'own' && <p className={styles.eyebrow}>Your shot</p>}
-              {total > 0 ? (
+              {phase === 'own' && <p className={styles.eyebrow}>{pending ? 'Waiting for approval' : 'Your shot'}</p>}
+              {pending ? (
+                <p className={styles.noVotes}>Only you can see it for now. Once it’s approved, everyone can vote on it.</p>
+              ) : total > 0 ? (
                 <>
                   <div className={styles.pctRow}>
                     <span className={styles.pct}>{pct}%</span>
@@ -344,7 +348,7 @@ export function VoteScreen({ initialPhoto, mode, initialViewer }: Props) {
               <span>Skip</span>
             </button>
           )}
-          <ShareMenu photo={photo} open={shareOpen} onOpenChange={setShareOpen} onToast={showToast} />
+          {!pending && <ShareMenu photo={photo} open={shareOpen} onOpenChange={setShareOpen} onToast={showToast} />}
           {phase !== 'own' && (
             <ReportButton open={reportOpen} onOpenChange={setReportOpen} onReport={report} />
           )}
@@ -576,6 +580,9 @@ function ReportButton({
           {(Object.keys(REPORT_REASONS) as ReportReason[]).map((reason) => (
             <button key={reason} type="button" className={styles.menuItem} onClick={() => onReport(reason)}>
               {REPORT_REASONS[reason]}
+              {reason === 'no_permission' && (
+                <span className={styles.menuNote}>Is it you, or did you take it? This takes it down right away.</span>
+              )}
             </button>
           ))}
         </div>

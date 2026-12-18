@@ -40,6 +40,9 @@
 }
 
 .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 16px;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -54,6 +57,115 @@
 
 .tabCurrent {
   color: var(--white);
+}
+
+/* Number of shots waiting, on the Pending tab. */
+.count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+.find {
+  margin-top: 16px;
+  max-width: 560px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.find .input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+}
+
+.find .action {
+  height: 44px;
+}
+
+/* ---- Pending: a grid of big thumbnails ------------------------------------ */
+
+.grid {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 10px 12px;
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.cardThumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--graphite);
+}
+
+/* The whole photo, not a crop: nothing should hide at the edges. */
+.cardImage {
+  object-fit: contain;
+}
+
+.cardTag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cardCaption {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reviewActions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.reviewActions .action {
+  height: 44px;
+}
+
+.reviewActions .actionError {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+.approve {
+  background: var(--white);
+  color: var(--ink);
+  border-color: var(--white);
+}
+
+.approve:hover {
+  background: #e5e5e5;
 }
 
 .who {
@@ -191,6 +303,16 @@
 }
 
 @media (max-width: 720px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .card {
+    padding: 8px 8px 10px;
+  }
+  .reviewActions {
+    grid-template-columns: 1fr;
+  }
   .row {
     grid-template-columns: 80px minmax(0, 1fr);
   }

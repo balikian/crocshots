@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { AUTHOR_MAX, CAPTION_MAX } from '@/lib/config';
 import { type CropArea, PrepareError, preparePhoto } from '@/lib/prepare-image';
@@ -16,7 +15,6 @@ type Prepared = { blob: Blob; width: number; height: number; preview: string };
 type Original = Prepared & { file: File };
 
 export function UploadForm() {
-  const router = useRouter();
   const ids = { caption: useId(), author: useId(), consent: useId(), error: useId() };
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -32,8 +30,8 @@ export function UploadForm() {
   const [consent, setConsent] = useState(false);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The id of the shot just posted, while its page opens. */
-  const [postedId, setPostedId] = useState<string | null>(null);
+  /** The shot just posted, shown with the "waiting for approval" note. */
+  const [posted, setPosted] = useState<{ id: string; url: string } | null>(null);
 
   // The name field is uncontrolled: it is filled from localStorage once it
   // mounts, which avoids a server/client mismatch and an extra render.
@@ -63,7 +61,7 @@ export function UploadForm() {
   // Activity), so the form is cleared as soon as a post succeeds (see submit),
   // whatever the visitor taps next. The "Posted" panel shown meanwhile goes
   // away when the page is hidden, so the next visit starts with an empty form.
-  useLayoutEffect(() => () => setPostedId(null), []);
+  useLayoutEffect(() => () => setPosted(null), []);
 
   async function choose(file: File | undefined) {
     if (!file) return;
@@ -134,9 +132,8 @@ export function UploadForm() {
         setPosting(false);
         return;
       }
-      // Clear the form now, not when the page is hidden: tapping another link
-      // before the shot's page opens cancels that navigation, and the page
-      // would never be hidden. The name field is kept.
+      // Clear the form now, not when the page is hidden, so it is empty
+      // whatever the visitor does next. The name field is kept.
       freePreviews();
       setOriginal(null);
       setPhoto(null);
@@ -145,24 +142,29 @@ export function UploadForm() {
       setCaption('');
       setConsent(false);
       setPosting(false);
-      setPostedId(data.id);
-      router.push(`/p/${data.id}`);
+      setPosted({ id: data.id, url: data.url });
     } catch {
       setError('Upload failed. Check your connection and try again.');
       setPosting(false);
     }
   }
 
-  if (postedId) {
+  if (posted) {
     return (
       <div className={styles.posted} role="status">
-        <p className={styles.postedTitle}>Posted!</p>
-        <p className={styles.postedText}>Opening your shot…</p>
+        <img src={posted.url} alt="Your shot" className={styles.postedImage} />
+        <p className={styles.postedTitle}>Thanks!</p>
+        <p className={styles.postedText}>
+          Your shot goes live once it’s approved. Until then, only you can see it.
+        </p>
         <div className={styles.postedLinks}>
-          <Link href={`/p/${postedId}`} className="button-primary">
+          <Link href="/" className="button-primary">
+            Keep voting
+          </Link>
+          <Link href={`/p/${posted.id}`} className="button-glass glass">
             See your shot
           </Link>
-          <button type="button" className="button-glass glass" onClick={() => setPostedId(null)}>
+          <button type="button" className="button-glass glass" onClick={() => setPosted(null)}>
             Upload another
           </button>
         </div>

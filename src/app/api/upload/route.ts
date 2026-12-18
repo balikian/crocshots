@@ -4,7 +4,7 @@ import { AUTHOR_MAX, CAPTION_MAX, UPLOAD_MAX_BYTES } from '@/lib/config';
 import { ImageRejected, sanitizeImage } from '@/lib/image';
 import { rateLimit, tooManyRequests } from '@/lib/rate-limit';
 import { clientIp, ensureVoterId } from '@/lib/request';
-import { PHOTO_BUCKET, PHOTO_CONTENT_TYPE, photoPath, serviceClient } from '@/lib/supabase/service';
+import { PHOTO_BUCKET, PHOTO_CONTENT_TYPE, photoPath, photoUrl, serviceClient } from '@/lib/supabase/service';
 
 // Room for the 4 MB photo plus the form fields.
 const MAX_BODY = UPLOAD_MAX_BYTES + 64 * 1024;
@@ -66,6 +66,9 @@ export async function POST(request: Request) {
     width: image.width,
     height: image.height,
     uploader: voterId,
+    // Every shot waits in the admin's Pending tab until it is approved.
+    hidden: true,
+    needs_review: true,
   });
   if (inserted.error) {
     console.error('upload insert', inserted.error);
@@ -73,5 +76,5 @@ export async function POST(request: Request) {
     return jsonError(500, 'Upload failed. Try again.');
   }
 
-  return json({ id }, { status: 201 });
+  return json({ id, url: photoUrl(id) }, { status: 201 });
 }

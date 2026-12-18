@@ -7,7 +7,11 @@ import { PHOTO_BUCKET, photoPath, serviceClient } from '@/lib/supabase/service';
 const ACTIONS = ['hide', 'unhide', 'approve', 'delete'] as const;
 type Action = (typeof ACTIONS)[number];
 
-/** POST /api/admin/photos/[id] { action: hide | unhide | approve | delete } */
+/**
+ * POST /api/admin/photos/[id] { action: hide | unhide | approve | delete }
+ * approve: clears reports, leaves the Pending tab and shows the shot.
+ * delete: also used for "Deny" in the Pending tab.
+ */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!isSameOrigin(request)) return jsonError(403, 'Cross-site request refused.');
   if (!(await isAdmin())) return jsonError(401, 'Sign in as an admin.');
@@ -23,7 +27,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   switch (action) {
     case 'hide':
     case 'unhide':
-      ({ error } = await db.from('photos').update({ hidden: action === 'hide' }).eq('id', id));
+      // Either way the admin has looked at it, so it leaves the Pending tab.
+      ({ error } = await db.from('photos').update({ hidden: action === 'hide', needs_review: false }).eq('id', id));
       break;
     case 'approve':
       ({ error } = await db.rpc('approve_photo', { p_photo_id: id }));
